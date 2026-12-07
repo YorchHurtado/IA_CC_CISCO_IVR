@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flujo Agente IA Cisco — Pagos de Pólizas y Deducibles</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      background: #f4f6f9;
+      color: #1e293b;
+    }
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    header p { margin: 4px 0 0; font-size: 13px; color: #cbd5e1; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button.filter-btn {
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button.filter-btn.active {
+      background: #2563eb;
+      border-color: #2563eb;
+      font-weight: 600;
+    }
+    .context-banner {
+      max-width: 1500px;
+      margin: 16px auto 0;
+      padding: 0 24px;
+    }
+    .context-box {
+      background: #e0f2fe;
+      border: 1px solid #7dd3fc;
+      color: #0c4a6e;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 370px;
+      gap: 20px;
+      padding: 16px 24px 28px;
+      max-width: 1500px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .board {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .lane {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .lane.hidden-lane { display: none; }
+    .lane-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #475569;
+      margin-bottom: 12px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .nodes-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+      gap: 14px;
+    }
+    .node {
+      border: 2px solid #94a3b8;
+      border-radius: 8px;
+      padding: 12px 14px;
+      background: #f8fafc;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+      text-align: left;
+    }
+    .node:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+    .node.selected {
+      border-color: #2563eb;
+      background: #eff6ff;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+    }
+    .node.poliza { border-left: 5px solid #2563eb; }
+    .node.deducible { border-left: 5px solid #0d9488; }
+    .node.ivr { border-left: 5px solid #7c3aed; }
+    .node.alerta { border-left: 5px solid #d97706; }
+    .node-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
+    .node-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+    .node-sub {
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.35;
+    }
+    .detail-panel {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 18px;
+      height: fit-content;
+      position: sticky;
+      top: 20px;
+    }
+    .detail-panel h2 {
+      margin: 0 0 6px;
+      font-size: 17px;
+      color: #0f172a;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+      margin-bottom: 12px;
+    }
+    .detail-section { margin-top: 12px; }
+    .detail-section h3 {
+      margin: 0 0 4px;
+      font-size: 12px;
+      text-transform: uppercase;
+      color: #475569;
+    }
+    .detail-section p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: #1e293b;
+    }
+    .hidden-node { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Agente de IA Cisco — Flujo de Cobranza (Pólizas y Deducibles)</h1>
+      <p>Selecciona una solapa para aislar el proceso o haz clic en un bloque para ver su regla.</p>
+    </div>
+    <div class="controls">
+      <button class="filter-btn active" data-filter="all">Todos</button>
+      <button class="filter-btn" data-filter="poliza">Pago de Póliza</button>
+      <button class="filter-btn" data-filter="deducible">Pago de Deducibles</button>
+      <button class="filter-btn" data-filter="ivr">IVR 6060 y SIISA</button>
+    </div>
+  </header>
+
+  <div class="context-banner">
+    <div class="context-box" id="contextBox">
+      Vista actual: <strong>Todos los procesos</strong> — Mostrando captura, validación, canales, IVR Ext. 6060 y actualización en SIISA.
+    </div>
+  </div>
+
+  <div class="layout">
+    <main class="board">
+      <!-- ==================== CARRIL 1: CAPTURA Y AUTENTICACIÓN ==================== -->
+      <section class="lane" data-lanes="all poliza deducible">
+        <div class="lane-title">1. Captura y Autenticación (Agente IA Cisco)</div>
+        <div class="nodes-row">
+          <button class="node" data-id="inicio_all" data-branches="all">
+            <div class="node-tag">INICIO · NLU</div>
+            <div class="node-title">Detección de Solicitud de Pago</div>
+            <div class="node-sub">Identifica si el cliente quiere pagar Póliza o Deducible.</div>
+          </button>
+
+          <button class="node poliza" data-id="poliza_num" data-branches="all poliza">
+            <div class="node-tag">PÓLIZA · PASO 1</div>
+            <div class="node-title">Solicitar N° de Póliza</div>
+            <div class="node-sub">Póliza completa; hasta 3 reintentos. Si falla, deriva a Asesor.</div>
+          </button>
+
+          <button class="node poliza" data-id="poliza_auth" data-branches="all poliza">
+            <div class="node-tag">PÓLIZA · PASO 2</div>
+            <div class="node-title">Autenticar Contratante</div>
+            <div class="node-sub">Solicita nombre del contratante; si no coincide, deriva a Asesor.</div>
+          </button>
+
+          <button class="node deducible" data-id="sin_num" data-branches="all deducible">
+            <div class="node-tag">DEDUCIBLE · PASO 1</div>
+            <div class="node-title">Solicitar N° de Siniestro</div>
+            <div class="node-sub">Hasta 3 reintentos; si no existe o falla, deriva a Atención a Clientes.</div>
+          </button>
+
+          <button class="node deducible" data-id="sin_auth" data-branches="all deducible">
+            <div class="node-tag">DEDUCIBLE · PASO 2</div>
+            <div class="node-title">Autenticar Contratante</div>
+            <div class="node-sub">Solicita nombre del contratante; si no coincide, deriva a Asesor.</div>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== CARRIL 2: VALIDACIÓN Y OPCIONES ==================== -->
+      <section class="lane" data-lanes="all poliza deducible">
+        <div class="lane-title">2. Validación de Políticas y Opciones de Pago</div>
+        <div class="nodes-row">
+          <!-- PÓLIZA -->
+          <button class="node poliza" data-id="poliza_val" data-branches="all poliza">
+            <div class="node-tag">PÓLIZA · SERVICIO VALIDACIÓN</div>
+            <div class="node-title">Evaluación de Políticas (3 Salidas)</div>
+            <div class="node-sub">1) Cumple políticas · 2) Fuera de gracia (Autos) · 3) Otra política.</div>
+          </button>
+
+          <button class="node alerta" data-id="carta_no_sin" data-branches="all poliza">
+            <div class="node-tag">PÓLIZA · SALIDA 2 (AUTOS)</div>
+            <div class="node-title">Carta de No Siniestro (Firma Digital)</div>
+            <div class="node-sub">Fuera de periodo de gracia: pide WhatsApp y envía liga (3 canales).</div>
+          </button>
+
+          <button class="node poliza" data-id="poliza_opciones" data-branches="all poliza">
+            <div class="node-tag">PÓLIZA · SALIDA 1</div>
+            <div class="node-title">Opciones de Pago de Póliza</div>
+            <div class="node-sub">Informa recibo y ofrece llamada, referencias o WhatsApp + MSI.</div>
+          </button>
+
+          <!-- DEDUCIBLE -->
+          <button class="node deducible" data-id="ded_val" data-branches="all deducible">
+            <div class="node-tag">DEDUCIBLE · SERVICIO VALIDACIÓN</div>
+            <div class="node-title">Reglas Deducibles Rev. 2 (Jun 2026)</div>
+            <div class="node-sub">Evalúa reglas de deducibles (sin Carta de No Siniestro).</div>
+          </button>
+
+          <button class="node deducible" data-id="ded_opciones" data-branches="all deducible">
+            <div class="node-tag">DEDUCIBLE · OPCIONES</div>
+            <div class="node-title">Opciones de Pago de Deducible</div>
+            <div class="node-sub">Llamada, WhatsApp y Referencias (solo si faltan &gt;60 días a prescripción).</div>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== CARRIL 3: FOLIO IVR, 6060, SIISA Y CIERRE ==================== -->
+      <section class="lane" data-lanes="all poliza deducible ivr">
+        <div class="lane-title">3. Folio IVR, Ext. 6060, SIISA y Cierre</div>
+        <div class="nodes-row">
+          <!-- ESPECÍFICO PÓLIZA -->
+          <button class="node poliza" data-id="poliza_pre_folio" data-branches="all poliza">
+            <div class="node-tag">PÓLIZA · PAGO EN LLAMADA</div>
+            <div class="node-title">Datos Previos y Folio IVR (Póliza)</div>
+            <div class="node-sub">Caller ID / WA, titular, correo, tipo/banco de tarjeta y MSI; genera folio.</div>
+          </button>
+
+          <button class="node poliza" data-id="poliza_cierre" data-branches="all poliza">
+            <div class="node-tag">PÓLIZA · ENTREGABLES Y CIERRE</div>
+            <div class="node-title">Comprobante y Liquidación (Correo)</div>
+            <div class="node-sub">IVR envía docs por correo, estatus Aplicado en SIISA y regresa a IA.</div>
+          </button>
+
+          <!-- ESPECÍFICO DEDUCIBLE -->
+          <button class="node deducible" data-id="ded_pre_folio" data-branches="all deducible">
+            <div class="node-tag">DEDUCIBLE · PAGO EN LLAMADA</div>
+            <div class="node-title">Caller ID / WA y Folio Único (Deducible)</div>
+            <div class="node-sub">Confirma Caller ID / pide WA; 1 folio único por total de conceptos.</div>
+          </button>
+
+          <button class="node deducible" data-id="ded_cierre" data-branches="all deducible">
+            <div class="node-tag">DEDUCIBLE · ENTREGABLES Y CIERRE</div>
+            <div class="node-title">Comprobante y Carta Liberación (WA)</div>
+            <div class="node-sub">Conceptos en Aplicado en SIISA; IA envía docs por WA y cierra llamada.</div>
+          </button>
+
+          <!-- COMÚN / IVR 6060 Y SIISA -->
+          <button class="node ivr" data-id="ivr_6060" data-branches="all ivr">
+            <div class="node-tag">EXTENSIÓN 6060</div>
+            <div class="node-title">Enlace a IVR (IA en Espera)</div>
+            <div class="node-sub">Transfiere a ext. 6060; IVR confirma importe y aplica el pago.</div>
+          </button>
+
+          <button class="node ivr" data-id="siisa_status" data-branches="all ivr">
+            <div class="node-tag">SISTEMA SIISA</div>
+            <div class="node-title">Actualización a Estatus Aplicado</div>
+            <div class="node-sub">Todos los conceptos del folio pasan a estatus Aplicado en SIISA.</div>
+          </button>
+
+          <button class="node alerta" data-id="excepciones" data-branches="all poliza deducible ivr">
+            <div class="node-tag">EXCEPCIONES</div>
+            <div class="node-title">Asesor / Cola Seguimiento IVR</div>
+            <div class="node-sub">Deriva por incumplimiento de política, 3 fallos o pago no aplicado.</div>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <aside class="detail-panel" id="detailPanel">
+      <div class="badge" id="dBadge">REGLA DE NEGOCIO</div>
+      <h2 id="dTitle">Selecciona un nodo</h2>
+      <div class="detail-section">
+        <h3>Comportamiento y regla</h3>
+        <p id="dRule">Haz clic en cualquiera de los bloques del diagrama para ver aquí la regla exacta del proceso seleccionado.</p>
+      </div>
+      <div class="detail-section">
+        <h3>Datos / Entregables clave</h3>
+        <p id="dData">—</p>
+      </div>
+      <div class="detail-section">
+        <h3>Excepción / Escalamiento</h3>
+        <p id="dEx">—</p>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const RULES = {
+      inicio_all: {
+        badge: "ALCANCE · NLU CISCO",
+        title: "Detección de Solicitud de Pago",
+        rule: "El agente de IA en Cisco identifica cuando el asegurado solicita pagar una prima (póliza) o un deducible y dirige la conversación al flujo correspondiente sin decidir por sí mismo la aceptación del cobro.",
+        data: "Intención detectada: Pago de Póliza o Pago de Deducibles.",
+        ex: "Si la solicitud no corresponde o requiere atención especial, se deriva con un asesor."
+      },
+      poliza_num: {
+        badge: "PÓLIZA · CAPTURA",
+        title: "Solicitar N° de Póliza",
+        rule: "En Pago de Póliza, el agente solicita al cliente su número de póliza completo. Si no existe o no se encuentra información, reintenta hasta 3 veces.",
+        data: "Número de póliza completo.",
+        ex: "Si tras los 3 reintentos no se encuentra la póliza, enlaza la llamada con un asesor."
+      },
+      poliza_auth: {
+        badge: "PÓLIZA · AUTENTICACIÓN",
+        title: "Autenticar Contratante (Póliza)",
+        rule: "Una vez que la póliza es proporcionada correctamente, el agente autentica al cliente solicitando el nombre del contratante de la póliza.",
+        data: "Nombre del contratante de la póliza.",
+        ex: "Si no pasa la autenticación, la conversación se deriva con un asesor."
+      },
+      poliza_val: {
+        badge: "PÓLIZA · VALIDACIÓN",
+        title: "Evaluación de Políticas (3 Salidas)",
+        rule: "El servicio de validación considera las políticas vigentes de póliza y arroja 3 salidas: (1) Si cumple todas las políticas, informa datos del recibo y ofrece opciones de pago + MSI; (2) Si no cumple periodo de gracia en Autos, solicita Carta de No Siniestro; (3) Si incumple otra política dentro de gracia, no ofrece opciones y enlaza con asesor.",
+        data: "Contratante, número de recibo, periodo e importe del recibo.",
+        ex: "Salida 2 va a Carta de No Siniestro; Salida 3 enlaza directo con asesor sin ofrecer opciones de pago."
+      },
+      carta_no_sin: {
+        badge: "PÓLIZA · FUERA DE GRACIA (AUTOS)",
+        title: "Carta de No Siniestro (Firma Digital)",
+        rule: "Cuando el recibo está fuera del periodo de gracia en el ramo de Autos y la póliza permite Carta de No Siniestro, el agente informa los datos del recibo, indica que se requiere la carta, pide/confirma WhatsApp y envía la liga de firma digital. Aplica para los 3 canales de pago.",
+        data: "Teléfono de WhatsApp y envío de liga para firma digital.",
+        ex: "El cliente puede continuar el pago por WhatsApp o volver a llamar (donde se detecta la carta firmada)."
+      },
+      poliza_opciones: {
+        badge: "PÓLIZA · OPCIONES DE PAGO",
+        title: "Opciones de Pago de Póliza",
+        rule: "Si cumple todas las políticas, el agente informa los datos del recibo y ofrece pago en llamada, por referencias o por WhatsApp, además de MSI cuando aplique.",
+        data: "Opciones: en llamada, referencias o WhatsApp + MSI (si aplica). Confirma Caller ID o solicita WhatsApp.",
+        ex: "En referencias o WhatsApp, envía las referencias o liga, confirma el envío y ofrece ayuda adicional."
+      },
+      poliza_pre_folio: {
+        badge: "PÓLIZA · PREVIO AL IVR",
+        title: "Datos Previos y Folio IVR (Póliza)",
+        rule: "Cuando el cliente elige pagar la póliza en llamada, antes del enlace el agente confirma Caller ID o solicita WhatsApp, pide nombre del titular de la tarjeta, solicita correo para enviar documentos, tipo de tarjeta (Visa, Mastercard, American Express; débito o crédito), banco emisor y MSI elegidos. Luego el servicio genera el folio IVR.",
+        data: "Caller ID / WhatsApp, titular de tarjeta, correo, tipo de tarjeta, banco emisor, MSI y folio IVR.",
+        ex: "Solo se genera folio cuando el servicio de validación indica que el pago procede y el cliente elige pagar en llamada. Si el pago no es exitoso, la llamada es derivada a la cola Seguimiento IVR."
+      },
+      poliza_cierre: {
+        badge: "PÓLIZA · CIERRE Y DOCUMENTOS",
+        title: "Comprobante y Liquidación (Correo)",
+        rule: "Cuando el pago de póliza se aplica en el IVR, el estatus pasa a Aplicado en SIISA, el IVR envía por correo el comprobante de pago y la liquidación, y regresa la llamada al agente de IA para confirmar el pago exitoso y ofrecer ayuda adicional.",
+        data: "Comprobante de pago y liquidación enviados por correo electrónico.",
+        ex: "Si el pago no se aplica en el IVR, enlaza con un asesor de la cola de seguimiento IVR."
+      },
+      sin_num: {
+        badge: "DEDUCIBLE · CAPTURA",
+        title: "Solicitar N° de Siniestro",
+        rule: "Para pago de deducible, el agente solicita el número de siniestro. Si no existe o se proporciona mal, realiza hasta 3 reintentos.",
+        data: "Número de siniestro y Nombre del contratante.",
+        ex: "Si tras los 3 reintentos no procede, enlaza la llamada con Atención a Clientes."
+      },
+      sin_auth: {
+        badge: "DEDUCIBLE · AUTENTICACIÓN",
+        title: "Autenticar Contratante (Deducible)",
+        rule: "Con el número de siniestro correcto, el agente solicita el nombre del contratante para autenticar antes de evaluar las reglas.",
+        data: "Nombre del contratante.",
+        ex: "Si no coincide, la conversación se deriva con un asesor."
+      },
+      ded_val: {
+        badge: "DEDUCIBLE · VALIDACIÓN",
+        title: "Reglas Deducibles Rev. 2 (Junio 2026)",
+        rule: "Evalúa automáticamente las «Reglas para pago de deducibles Reglas Pago de Deducibles Rev 2» (Junio 2026). Si cumple, entrega los datos del siniestro y pasa directo a opciones de pago.",
+        data: "Contratante, importe total, cobertura, conceptos (deducible y/o demérito) e indicador de referencias (>60 días para prescripción).",
+        ex: "Si no cumple las reglas de pago de deducibles, no se genera folio IVR y la llamada se enlaza con un asesor."
+      },
+      ded_opciones: {
+        badge: "DEDUCIBLE · OPCIONES DE PAGO",
+        title: "Opciones de Pago de Deducible",
+        rule: "Cuando el pago de deducible procede, informa importe total, cobertura y conceptos, y ofrece pago en llamada, por WhatsApp o por referencias (estas últimas solo si faltan más de 60 días para la prescripción del siniestro).",
+        data: "En llamada, WhatsApp o referencias (si >60 días para prescripción). Confirma Caller ID o pide WhatsApp.",
+        ex: "En referencias o WhatsApp, envía referencias o liga, ofrece ayuda adicional y finaliza si no requiere más."
+      },
+      ded_pre_folio: {
+        badge: "DEDUCIBLE · PREVIO AL IVR",
+        title: "Caller ID / WA y Folio Único (Deducible)",
+        rule: "Si el cliente elige pagar el deducible en llamada, el agente solicita o confirma el teléfono de WhatsApp / Caller ID y el servicio genera un solo folio IVR por el total de todos los conceptos (por ejemplo, deducible y demérito en un solo cargo).",
+        data: "Teléfono de WhatsApp / Caller ID + 1 folio IVR único por el total de conceptos.",
+        ex: "Si el siniestro no cumple reglas, no se invoca la generación de folio IVR y se enlaza con un asesor."
+      },
+      ded_cierre: {
+        badge: "DEDUCIBLE · CIERRE Y DOCUMENTOS",
+        title: "Comprobante y Carta Liberación (WA)",
+        rule: "Cuando el pago de deducible se aplica en el IVR, todos los conceptos cambian a estatus Aplicado en SIISA, el IVR regresa la llamada al agente de IA y el agente envía por WhatsApp el comprobante de pago y la carta de liberación, confirmando el pago y ofreciendo ayuda adicional.",
+        data: "Comprobante de pago y carta de liberación enviados por WhatsApp.",
+        ex: "Si el pago no se aplica en el IVR, enlaza con un asesor de la cola de seguimiento IVR."
+      },
+      ivr_6060: {
+        badge: "EXTENSIÓN 6060",
+        title: "Enlace a IVR (IA en Espera)",
+        rule: "El agente enlaza la llamada a la extensión 6060 del IVR y permanece en espera. En deducibles el cliente ingresa los datos de su tarjeta; en ambos casos el IVR confirma el importe y aplica el pago.",
+        data: "Folio IVR, importe total y aplicación del pago en la extensión 6060.",
+        ex: "Si el pago no se aplica, el IVR enlaza la llamada con un asesor de la cola de seguimiento IVR."
+      },
+      siisa_status: {
+        badge: "SISTEMA SIISA",
+        title: "Actualización a Estatus Aplicado",
+        rule: "Cuando el pago se aplica, todos los conceptos cubiertos por el folio cambian a estatus Aplicado en SIISA (en siniestros con más de un concepto, como deducible y demérito, ambos pasan a Aplicado con un solo comprobante).",
+        data: "Estatus Aplicado en SIISA para todos los conceptos del folio.",
+        ex: "Si no se aplica el pago, no se marca como aplicado y se deriva a seguimiento IVR."
+      },
+      excepciones: {
+        badge: "TRATAMIENTO DE EXCEPCIONES",
+        title: "Asesor / Cola Seguimiento IVR",
+        rule: "Garantiza el tratamiento operativo mediante atención humana cuando no se cumplen las condiciones o cuando el pago no se aplica.",
+        data: "Contexto de la llamada y motivo de derivación.",
+        ex: "Deriva a Asesor / Atención a Clientes (validación o políticas) o a Cola de Seguimiento IVR (pago no aplicado)."
+      }
+    };
+
+    const CONTEXTS = {
+      all: "Vista actual: <strong>Todos los procesos</strong> — Mostrando captura, validación, canales, IVR Ext. 6060 y actualización en SIISA.",
+      poliza: "Vista actual: <strong>Pago de Póliza (Primas)</strong> — Solo reglas, datos previos, 3 salidas de políticas y entregables por correo de Póliza.",
+      deducible: "Vista actual: <strong>Pago de Deducibles</strong> — Solo reglas Rev. 2, prescripción &gt;60 días, folio único por conceptos y entregables por WhatsApp.",
+      ivr: "Vista actual: <strong>IVR Ext. 6060 y SIISA</strong> — Enlace con IA en espera, estatus Aplicado en SIISA y derivación a seguimiento."
+    };
+
+    const nodes = document.querySelectorAll(".node");
+    const lanes = document.querySelectorAll(".lane");
+    const filterBtns = document.querySelectorAll(".filter-btn");
+    const contextBox = document.getElementById("contextBox");
+
+    function selectNode(el) {
+      nodes.forEach(n => n.classList.remove("selected"));
+      el.classList.add("selected");
+      const info = RULES[el.dataset.id];
+      if (!info) return;
+      document.getElementById("dBadge").textContent = info.badge;
+      document.getElementById("dTitle").textContent = info.title;
+      document.getElementById("dRule").textContent = info.rule;
+      document.getElementById("dData").textContent = info.data;
+      document.getElementById("dEx").textContent = info.ex;
+    }
+
+    nodes.forEach(node => {
+      node.addEventListener("click", () => selectNode(node));
+    });
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        filterBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const f = btn.dataset.filter;
+        contextBox.innerHTML = CONTEXTS[f] || CONTEXTS.all;
+
+        lanes.forEach(lane => {
+          const allowedLanes = lane.dataset.lanes.split(" ");
+          lane.classList.toggle("hidden-lane", !allowedLanes.includes(f));
+        });
+
+        let firstVisible = null;
+        nodes.forEach(n => {
+          const branches = n.dataset.branches.split(" ");
+          const visible = branches.includes(f);
+          n.classList.toggle("hidden-node", !visible);
+          if (visible && !firstVisible) firstVisible = n;
+        });
+
+        if (firstVisible) selectNode(firstVisible);
+      });
+    });
+
+    if (nodes.length > 0) selectNode(nodes[0]);
+  </script>
+</body>
+</html>
